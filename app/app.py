@@ -7,6 +7,13 @@ import plotly.graph_objects as go
 from datetime import timedelta
 import base64  # Thêm thư viện để mã hóa hình ảnh
 import os
+import zipfile
+from pathlib import Path
+
+# Đường dẫn tính từ vị trí file này, nên chạy app từ thư mục nào cũng được
+APP_DIR = Path(__file__).resolve().parent
+DATA_ZIP = APP_DIR.parent / 'dataset.zip'
+DATA_FILE = 'dataset/dataset_cleaned.csv'
 
 # 0. HÀM HỖ TRỢ: MÃ HÓA HÌNH ẢNH THÀNH BASE64
 @st.cache_data
@@ -24,7 +31,7 @@ def get_base64_of_bin_file(bin_file):
 st.set_page_config(page_title="Rossmann Forecaster", page_icon="🔴", layout="wide", initial_sidebar_state="collapsed")
 
 # Tên tệp hình ảnh mới của bạn
-img_path = 'image_cacfcb.jpg' 
+img_path = APP_DIR / 'image_cacfcb.jpg'
 img_base64 = get_base64_of_bin_file(img_path)
 
 st.markdown(f"""
@@ -82,7 +89,7 @@ st.markdown(f"""
 # 2. HEADER CUSTOM GIỐNG REACT
 c1, c2 = st.columns([3, 1])
 # Chuyển đổi logo Rossmann sang định dạng base64
-logo_path = 'logo.jpg' 
+logo_path = APP_DIR / 'logo.jpg'
 logo_base64 = get_base64_of_bin_file(logo_path)
 
 with c1:
@@ -117,7 +124,7 @@ with c2:
 @st.cache_resource(show_spinner="Đang load Model...")
 def load_model():
     try:
-        with open('xgboost_rossman_model_optimized.pkl', 'rb') as file:
+        with open(APP_DIR / 'xgboost_rossman_model_optimized.pkl', 'rb') as file:
             model = pickle.load(file)
         return model
     except Exception as e:
@@ -126,18 +133,13 @@ def load_model():
 
 @st.cache_data(show_spinner="Đang load và xử lý Dữ liệu...")
 def load_and_preprocess_data():
+    # Thiếu dữ liệu thì dừng hẳn, không thay bằng số ngẫu nhiên
     try:
-        df = pd.read_csv('merged_dataset.csv')
-    except FileNotFoundError:
-        # TẠO MOCK DATA NẾU CHƯA CÓ FILE DATA.CSV ĐỂ TRÁNH CRASH APP
-        dates = pd.date_range("2015-05-01", "2015-07-31")
-        data = []
-        for s in [1, 2, 3]:
-            for d in dates:
-                data.append([s, d, np.random.randint(3000, 8000), np.random.randint(300, 800), 
-                             np.random.choice([0,1]), 0, 0, 'a', 'a'])
-        df = pd.DataFrame(data, columns=['Store', 'Date', 'Sales', 'Customers', 'Promo', 
-                                         'StateHoliday', 'SchoolHoliday', 'StoreType', 'Assortment'])
+        with zipfile.ZipFile(DATA_ZIP) as archive, archive.open(DATA_FILE) as file:
+            df = pd.read_csv(file)
+    except (FileNotFoundError, KeyError):
+        st.error(f"⚠️ Không tìm thấy '{DATA_FILE}' trong '{DATA_ZIP}'. App cần dữ liệu thật để dự báo.")
+        st.stop()
 
     # FEATURE ENGINEERING
     df['Date'] = pd.to_datetime(df['Date'])

@@ -1,0 +1,10 @@
+# Data unpacked from dataset.zip (the cleaned file alone is 65 MB)
+/dataset/
+/data/
+*.csv
+
+# Python
+__pycache__/
+.venv/
+venv/
+.ipynb_checkpoints/
